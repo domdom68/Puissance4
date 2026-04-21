@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="₿ Puissance 4">
+<title>₿ Puissance 4</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+  body{background:#0f172a;min-height:100vh;min-height:-webkit-fill-available;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:env(safe-area-inset-top,20px) 12px 20px;font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif;color:#f1f5f9;}
+  h1{font-size:20px;font-weight:700;letter-spacing:1px;margin-bottom:10px;color:#fbbf24;}
+  #scoreboard{display:flex;gap:28px;font-size:14px;color:#94a3b8;margin-bottom:10px;}
+  .score-item{display:flex;align-items:center;gap:6px;}
+  .dot{width:13px;height:13px;border-radius:50%;}
+  #status{font-size:15px;font-weight:600;min-height:22px;margin-bottom:10px;color:#f1f5f9;text-align:center;}
+  #board-wrap{background:#1d4ed8;border-radius:14px;padding:8px;width:100%;max-width:380px;}
+  .arrows{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:5px;}
+  .arrow-btn{background:none;border:none;cursor:pointer;color:#fff;font-size:20px;padding:4px 0;opacity:0.9;transition:opacity .15s,transform .15s;width:100%;display:flex;align-items:center;justify-content:center;}
+  .arrow-btn:active{transform:translateY(3px);opacity:1;}
+  .arrow-btn:disabled{opacity:0.15;pointer-events:none;}
+  .grid{display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(6,1fr);gap:4px;}
+  .cell{aspect-ratio:1;border-radius:50%;background:#bfdbfe;display:flex;align-items:center;justify-content:center;font-size:clamp(14px,4vw,22px);}
+  .cell.p1{background:#f59e0b;animation:drop .3s ease-out;}
+  .cell.p2{background:#ef4444;animation:drop .3s ease-out;}
+  .cell.win-p1{background:#f59e0b;animation:pulse .5s infinite alternate;}
+  .cell.win-p2{background:#ef4444;animation:pulse .5s infinite alternate;}
+  .cell.win-p1 span,.cell.win-p2 span{color:#16a34a;}
+  @keyframes drop{from{transform:translateY(-30px);opacity:0;}to{transform:translateY(0);opacity:1;}}
+  @keyframes pulse{from{filter:brightness(1);}to{filter:brightness(1.4);}}
+  #reset{margin-top:14px;padding:10px 32px;border-radius:10px;border:1.5px solid #334155;background:#1e293b;color:#f1f5f9;font-size:15px;font-weight:600;cursor:pointer;letter-spacing:.5px;}
+  #reset:active{background:#334155;}
+  #install-tip{margin-top:16px;font-size:12px;color:#64748b;text-align:center;line-height:1.6;max-width:320px;}
+  #install-tip b{color:#94a3b8;}
+</style>
+</head>
+<body>
+<h1>₿ Puissance 4</h1>
+<div id="scoreboard">
+  <div class="score-item"><div class="dot" style="background:#f59e0b"></div><span>Vous : <b id="s1">0</b></span></div>
+  <div class="score-item"><div class="dot" style="background:#ef4444"></div><span>Claude : <b id="s2">0</b></span></div>
+</div>
+<div id="status">Votre tour ₿</div>
+<div id="board-wrap">
+  <div class="arrows" id="arrows"></div>
+  <div class="grid" id="grid"></div>
+</div>
+<button id="reset">Rejouer</button>
+<p id="install-tip">💡 Ajoutez à l'écran d'accueil :<br><b>Partager</b> → <b>Sur l'écran d'accueil</b></p>
+
+<script>
+const ROWS=6,COLS=7;
+let board,over,scores=[0,0],playerTurn;
+
+function init(){
+  board=Array.from({length:ROWS},()=>Array(COLS).fill(0));
+  over=false;playerTurn=true;
+  renderArrows();renderBoard();
+  setStatus('Votre tour ₿');
+}
+
+function setStatus(t){document.getElementById('status').textContent=t;}
+
+function renderArrows(){
+  const a=document.getElementById('arrows');a.innerHTML='';
+  for(let c=0;c<COLS;c++){
+    const btn=document.createElement('button');
+    btn.className='arrow-btn';btn.textContent='▼';
+    btn.disabled=!playerTurn||over||dropRow(c)<0;
+    btn.addEventListener('click',(()=>{const col=c;return()=>humanPlay(col);})());
+    a.appendChild(btn);
+  }
+}
+
+function renderBoard(winCells,winPlayer){
+  const winSet=new Set((winCells||[]).map(([r,c])=>r*COLS+c));
+  const g=document.getElementById('grid');g.innerHTML='';
+  for(let r=0;r<ROWS;r++){
+    for(let c=0;c<COLS;c++){
+      const cell=document.createElement('div');
+      const v=board[r][c],idx=r*COLS+c;
+      if(winSet.has(idx)){
+        cell.className=`cell win-p${winPlayer}`;
+        const sp=document.createElement('span');sp.textContent='₿';cell.appendChild(sp);
+      } else {
+        cell.className=v?`cell p${v}`:'cell';
+        if(v)cell.textContent='₿';
+      }
+      g.appendChild(cell);
+    }
+  }
+}
+
+function humanPlay(c){
+  if(!playerTurn||over)return;
+  const row=dropRow(c);if(row<0)return;
+  board[row][c]=1;
+  const w=checkWin(row,c);
+  if(w){endGame(w,1);return;}
+  if(isDraw()){endDraw();return;}
+  playerTurn=false;renderBoard();renderArrows();
+  setStatus('Claude réfléchit… 🤔');
+  setTimeout(aiPlay,500);
+}
+
+function aiPlay(){
+  const c=bestMove(),row=dropRow(c);
+  board[row][c]=2;
+  const w=checkWin(row,c);
+  if(w){endGame(w,2);return;}
+  if(isDraw()){endDraw();return;}
+  playerTurn=true;renderBoard();renderArrows();
+  setStatus('Votre tour ₿');
+}
+
+function bestMove(){
+  for(let c=0;c<COLS;c++){const r=dropRow(c);if(r<0)continue;board[r][c]=2;if(checkWin(r,c)){board[r][c]=0;return c;}board[r][c]=0;}
+  for(let c=0;c<COLS;c++){const r=dropRow(c);if(r<0)continue;board[r][c]=1;if(checkWin(r,c)){board[r][c]=0;return c;}board[r][c]=0;}
+  let best=-Infinity,bestCol=3;
+  for(const c of orderedCols()){
+    const r=dropRow(c);if(r<0)continue;
+    board[r][c]=2;const s=minimax(5,false,-Infinity,Infinity);board[r][c]=0;
+    if(s>best){best=s;bestCol=c;}
+  }
+  return bestCol;
+}
+
+function minimax(depth,isMax,alpha,beta){
+  if(depth===0)return evalBoard();
+  if(isMax){
+    let best=-Infinity;
+    for(const c of orderedCols()){const r=dropRow(c);if(r<0)continue;board[r][c]=2;if(checkWin(r,c)){board[r][c]=0;return 100000+depth;}const s=minimax(depth-1,false,alpha,beta);board[r][c]=0;best=Math.max(best,s);alpha=Math.max(alpha,best);if(beta<=alpha)break;}
+    return best;
+  } else {
+    let best=Infinity;
+    for(const c of orderedCols()){const r=dropRow(c);if(r<0)continue;board[r][c]=1;if(checkWin(r,c)){board[r][c]=0;return -100000-depth;}const s=minimax(depth-1,true,alpha,beta);board[r][c]=0;best=Math.min(best,s);beta=Math.min(beta,best);if(beta<=alpha)break;}
+    return best;
+  }
+}
+
+function orderedCols(){return[3,2,4,1,5,0,6].filter(c=>dropRow(c)>=0);}
+
+function evalBoard(){
+  let score=0;
+  for(let r=0;r<ROWS;r++)if(board[r][3]===2)score+=3;else if(board[r][3]===1)score-=3;
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)for(const[dr,dc]of[[0,1],[1,0],[1,1],[1,-1]]){
+    let ai=0,hu=0;
+    for(let i=0;i<4;i++){const nr=r+dr*i,nc=c+dc*i;if(nr<0||nr>=ROWS||nc<0||nc>=COLS){ai=-10;hu=-10;break;}if(board[nr][nc]===2)ai++;else if(board[nr][nc]===1)hu++;}
+    if(hu===0)score+=ai===3?5:ai===2?2:0;
+    if(ai===0)score-=hu===3?5:hu===2?2:0;
+  }
+  return score;
+}
+
+function dropRow(c){for(let r=ROWS-1;r>=0;r--)if(!board[r][c])return r;return -1;}
+
+function checkWin(r,c){
+  const p=board[r][c];
+  for(const[dr,dc]of[[0,1],[1,0],[1,1],[1,-1]]){
+    let cells=[[r,c]];
+    for(let i=1;i<4;i++){const nr=r+dr*i,nc=c+dc*i;if(nr>=0&&nr<ROWS&&nc>=0&&nc<COLS&&board[nr][nc]===p)cells.push([nr,nc]);else break;}
+    for(let i=1;i<4;i++){const nr=r-dr*i,nc=c-dc*i;if(nr>=0&&nr<ROWS&&nc>=0&&nc<COLS&&board[nr][nc]===p)cells.push([nr,nc]);else break;}
+    if(cells.length>=4)return cells.slice(0,4);
+  }
+  return null;
+}
+
+function isDraw(){return board[0].every(v=>v);}
+
+function endGame(w,player){
+  over=true;scores[player-1]++;
+  document.getElementById(`s${player}`).textContent=scores[player-1];
+  renderBoard(w,player);renderArrows();
+  setStatus(player===1?'🎉 Vous gagnez !':'🤖 Claude gagne !');
+}
+
+function endDraw(){over=true;renderBoard();renderArrows();setStatus('Match nul !');}
+
+document.getElementById('reset').addEventListener('click',init);
+init();
+</script>
+</body>
+</html>
